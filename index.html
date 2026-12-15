@@ -548,6 +548,26 @@ details.cbrief .soon{display:none}
 #gate{background:#0A2219!important}
 @media (max-width:900px){.cland,.cbriefp{grid-template-columns:1fr}.cgal{position:static;max-width:420px}.chow{grid-template-columns:repeat(2,minmax(0,1fr))}.cphoto{order:-1;max-width:460px}}
 @media (max-width:560px){.chow,.cprize{grid-template-columns:1fr}.cnot th{width:34%}.cbody h2{font-size:24px}}
+
+/* 16 Dec 2026: fewer things above the face, so it is on screen without scrolling */
+body[data-step]:not([data-step="1"]) h1,body[data-step]:not([data-step="1"]) .candy,body[data-step]:not([data-step="1"]) .cchips{display:none!important}
+body[data-step]:not([data-step="1"]) .steps{margin-top:6px;margin-bottom:10px}
+section[data-mod] .modhead{padding:8px 12px;margin-bottom:10px;gap:10px}
+section[data-mod] .modhead .ic{width:36px;height:36px;border-radius:11px}
+section[data-mod] .modhead .ic svg{width:20px;height:20px}
+section[data-mod] .modhead .eyebrow,section[data-mod] .modhead .tx>p:not(.eyebrow){display:none}
+section[data-mod] .modhead h2{font-size:20px}
+section[data-mod] .suggest{margin-bottom:8px}
+/* both sides */
+.tog.mir{font-weight:700}
+/* the optional fields, folded */
+details.more{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.6)}
+details.more>summary{cursor:pointer;font:800 15px var(--display);color:var(--ink)}
+details.more[open]>summary{margin-bottom:10px}
+details.more>.stack{gap:14px}
+details.botoxset{border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+details.botoxset>summary{cursor:pointer;font-weight:700;color:var(--muted)}
+details.botoxset[open]>summary{margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -716,7 +736,8 @@ details.cbrief .soon{display:none}
         <div class="tools" style="margin:0 0 10px">
           <button type="button" class="btn small safety" id="marginBtn" aria-pressed="false">Safety Margins</button>
           <label class="tog"><input type="checkbox" id="spreadTog" checked> Show spread</label>
-          <button type="button" class="btn small" id="mirrorBtn">Mirror to the other side</button>
+          <label class="tog mir" title="One tap places the matching point on the other side. Doses change on both."><input type="checkbox" class="mirTog" checked> Both sides</label>
+          <button type="button" class="btn small" id="mirrorBtn" hidden>Mirror to the other side</button>
           <button type="button" class="btn small" id="undoBtn">Undo</button>
           <button type="button" class="btn small" id="zoomBtn">Zoom to this area</button>
           <label class="tog"><input type="checkbox" class="ghostTog" checked> Show the other pages</label>
@@ -763,7 +784,8 @@ details.cbrief .soon{display:none}
         <div class="suggest idle" id="fSuggest" role="status" aria-live="polite"></div>
         <div class="tools" style="margin:0 0 10px">
           <button type="button" class="btn small safety" id="fMarginBtn" aria-pressed="false">Safety Margins</button>
-          <button type="button" class="btn small" id="fMirror">Mirror to the other side</button>
+          <label class="tog mir" title="One tap places the matching point on the other side. Volume and thickness change on both."><input type="checkbox" class="mirTog" checked> Both sides</label>
+          <button type="button" class="btn small" id="fMirror" hidden>Mirror to the other side</button>
           <button type="button" class="btn small" id="fUndo">Undo</button>
           <button type="button" class="btn small" id="fZoom">Zoom to this point</button>
           <label class="tog"><input type="checkbox" class="ghostTog" checked> Show the other pages</label>
@@ -1547,6 +1569,14 @@ const DEFAULT_DOSE={frontalis:2,glabella:4,crows_feet:4,sub_brow:1,bunny_lines:1
 const oneToOne=()=>/^(Botox|Bocouture)/.test($('product').value);
 const startDose=(area,skip)=>lastDose(area,skip)||(oneToOne()&&DEFAULT_DOSE[area]?String(DEFAULT_DOSE[area]):'');
 function lastDose(area,skip){ for(let j=S.points.length-1;j>=0;j--){ if(j!==skip&&S.points[j].area===area&&parseFloat(S.points[j].units)>0) return S.points[j].units; } return ''; }
+/* both sides (16 Dec 2026): on by default. A tap on one side also places its twin across the fitted midline; the twin
+   shares the dose (Botox) or the volume and thickness (filler), and removing one removes both. Dragging moves one only. */
+S.mirror=prefs.mirror!==false;
+document.querySelectorAll('.mirTog').forEach(c=>{ c.checked=S.mirror; c.onchange=()=>{ S.mirror=c.checked; document.querySelectorAll('.mirTog').forEach(o=>o.checked=S.mirror); savePref('mirror',S.mirror); }; });
+let pairSeq=1;
+const mirrorXY=q=>{ const [hx,hy]=toHouse(q.x,q.y), [mx,my]=toPhoto(2*MID-hx,hy); return [Math.round(Math.max(0,Math.min(S.w,mx))),Math.round(Math.max(0,Math.min(S.h,my)))]; };
+const nearHouse=(a,x,y)=>{ const [ax,ay]=toHouse(a.x,a.y), [bx,by]=toHouse(x,y); return Math.hypot(ax-bx,ay-by)<PX*0.4; };
+const twinOf=(list,q)=>q&&q.pair?list.find(o=>o!==q&&o.pair===q.pair):null;
 $('planSvg').addEventListener('click',ev=>{
   if(S.tool==='margin') return;
   if(ev.target.closest('.pt')) return;
@@ -1558,13 +1588,15 @@ $('planSvg').addEventListener('click',ev=>{
   const hit=areaAt(p), i=S.points.length, prev=S.area;
   if(hit) S.area=hit;
   const units=startDose(S.area);
-  S.points.push({area:S.area,x:Math.round(p.x),y:Math.round(p.y),units,auto:true}); S.sel=i; popIdx=i; buzz(8);
-  if(hit && hit!==prev && i>0){ S.offer={to:prev,idx:[i],undo:true}; suggest(); }
+  const np={area:S.area,x:Math.round(p.x),y:Math.round(p.y),units,auto:true}; S.points.push(np); S.sel=i; popIdx=i; buzz(8);
+  if(S.mirror&&sideOf(np)!=='mid'&&S.points.length<60){ const [mx,my]=mirrorXY(np);
+    if(!S.points.some(o=>o!==np&&o.area===np.area&&nearHouse(o,mx,my))){ np.pair=pairSeq++; S.points.push({area:S.area,x:mx,y:my,units,auto:true,pair:np.pair}); } }
+  if(hit && hit!==prev && i>0){ S.offer={to:prev,idx:S.points.length>i+1?[i,i+1]:[i],undo:true}; suggest(); }
   else { S.offer=null; if(!hit) info(`That point is outside the shaded areas. Counted as ${areaOf(S.area).name}.`); else idle(); }
   drawPlan(); renderList();
   if(!TOUCH) $('dIn').focus({preventScroll:true});
 });
-$('undoBtn').onclick=()=>{ if(!S.points.length) return; const i=S.points.length-1; offerDrop(i); S.points.pop(); S.sel=S.points.length?S.points.length-1:-1; if(S.sel>=0) S.area=S.points[S.sel].area; idle(); drawPlan(); renderList(); };
+$('undoBtn').onclick=()=>{ if(!S.points.length) return; const n=S.points.length, two=n>1&&S.points[n-1].pair&&S.points[n-1].pair===S.points[n-2].pair; if(two){ offerDrop(n-1); S.points.pop(); } const i=S.points.length-1; offerDrop(i); S.points.pop(); S.sel=S.points.length?S.points.length-1:-1; if(S.sel>=0) S.area=S.points[S.sel].area; idle(); drawPlan(); renderList(); };
 /* mirror: copy this area's points across the midline, measured on the fitted face, with the same doses */
 $('mirrorBtn').onclick=()=>{
   const src=S.points.filter(p=>p.area===S.area&&sideOf(p)!=='mid'); let added=0;
@@ -1582,7 +1614,7 @@ CHIPS.forEach(v=>{ const b=document.createElement('button'); b.type='button'; b.
 function setDose(v){
   const p=S.points[S.sel]; if(!p) return;
   const n=Math.max(0,Math.min(100,Math.round((parseFloat(v)||0)*10)/10));
-  p.units = n>0 ? String(n) : ''; p.auto=false;
+  p.units = n>0 ? String(n) : ''; p.auto=false; syncTwinDose(p);
   $('dIn').value=p.units; const li=$('u'+S.sel); if(li) li.value=p.units;
   markChips(); totals(); drawPlan();
 }
@@ -1596,11 +1628,13 @@ function drawDose(){
   if(document.activeElement!==$('dIn')) $('dIn').value=p.units;
   markChips(); const sc=spreadCm(p), dflt=p.auto&&oneToOne()&&parseFloat(p.units)===DEFAULT_DOSE[p.area]; $('dSpread').textContent=(dflt?'Default dose for this area. ':'')+(sc?`Estimated spread ${spreadText(sc)}.`:'');
 }
-$('dIn').addEventListener('input',()=>{ const p=S.points[S.sel]; if(!p) return; p.units=$('dIn').value; p.auto=false; const li=$('u'+S.sel); if(li) li.value=p.units; markChips(); totals(); clearTimeout(S.dT); S.dT=setTimeout(drawPlan,150); });
+function syncTwinDose(p){ const t=S.mirror&&twinOf(S.points,p); if(!t) return; t.units=p.units; t.auto=false; const li=$('u'+S.points.indexOf(t)); if(li) li.value=t.units; }
+$('dIn').addEventListener('input',()=>{ const p=S.points[S.sel]; if(!p) return; p.units=$('dIn').value; p.auto=false; syncTwinDose(p); const li=$('u'+S.sel); if(li) li.value=p.units; markChips(); totals(); clearTimeout(S.dT); S.dT=setTimeout(drawPlan,150); });
 $('dMinus').onclick=()=>{ const p=S.points[S.sel]; if(p) setDose((parseFloat(p.units)||0)-0.5); };
 $('dPlus').onclick=()=>{ const p=S.points[S.sel]; if(p) setDose((parseFloat(p.units)||0)+0.5); };
 $('dDel').onclick=()=>removePoint(S.sel);
-function removePoint(i){ if(i<0) return; offerDrop(i); S.points.splice(i,1); S.sel=-1; drawPlan(); renderList(); }
+function removePoint(i){ if(i<0) return; const t=S.mirror&&twinOf(S.points,S.points[i]), j=t?S.points.indexOf(t):-1;
+  [i,j].filter(k=>k>=0).sort((a,b)=>b-a).forEach(k=>{ offerDrop(k); S.points.splice(k,1); }); S.sel=-1; drawPlan(); renderList(); }
 
 const per01=()=>{const d=parseFloat($('dilution').value);return d>0?100/(d*10):0;};
 if(prefs.product) $('product').value=prefs.product; if(prefs.dilution) $('dilution').value=prefs.dilution; if(prefs.clinician) $('clinician').value=prefs.clinician;
@@ -1637,7 +1671,7 @@ function renderList(){
       mv.onchange=()=>{ if(S.offer&&S.offer.idx.includes(i)){ S.offer.idx=S.offer.idx.filter(j=>j!==i); if(!S.offer.idx.length){ S.offer=null; idle(); } } p.area=mv.value; S.area=mv.value; drawPlan(); renderList(); };
       w.appendChild(mv);
       const inp=document.createElement('input'); inp.type='number'; inp.min='0'; inp.max='100'; inp.step='0.5'; inp.inputMode='decimal'; inp.id='u'+i; inp.value=p.units; inp.placeholder='units'; inp.setAttribute('aria-label','Units at this point');
-      inp.oninput=()=>{p.units=inp.value; p.auto=false; totals(); drawKey(); if(i===S.sel) drawDose();};
+      inp.oninput=()=>{p.units=inp.value; p.auto=false; syncTwinDose(p); totals(); drawKey(); if(i===S.sel) drawDose();};
       const del=document.createElement('button'); del.type='button'; del.className='del'; del.textContent='×'; del.setAttribute('aria-label','Remove this point');
       del.onclick=()=>removePoint(i);
       row.append(n,w,inp,del); g.appendChild(row);
@@ -1696,7 +1730,7 @@ S.fLast={ml:'0.5',visc:'medium'}; let fHideT=null, fPop=-1;
 const FMID=new Set(['Forehead','Nose','Upper lip','Lower lip','Chin','Neck','Other']);
 const fOpt=(n,sd)=>{ const o=document.createElement('option'); o.value=n+'|'+sd; o.textContent=n+(sd==='mid'?(n==='Other'?'':' (centre)'):` (${sideName(sd)})`); return o; };
 FNAMES.forEach(n=>(n==='Other'?['mid']:FMID.has(n)?['R','mid','L']:['R','L']).forEach(sd=>$('fRegion').appendChild(fOpt(n,sd))));
-document.querySelectorAll('#fVisc button').forEach(b=>{ b.querySelector('i').style.background=VISC[b.dataset.visc].col; b.onclick=()=>{ const q=S.fill[S.fSel]; if(!q) return; q.visc=b.dataset.visc; S.fLast.visc=q.visc; buzz(6); drawFill(); }; });
+document.querySelectorAll('#fVisc button').forEach(b=>{ b.querySelector('i').style.background=VISC[b.dataset.visc].col; b.onclick=()=>{ const q=S.fill[S.fSel]; if(!q) return; q.visc=b.dataset.visc; S.fLast.visc=q.visc; fTwin(q); buzz(6); drawFill(); }; });
 function fIdle(){ const bar=$('fSuggest'); clearTimeout(fHideT); bar.className='suggest idle'; bar.textContent=S.fill.length?'Tap to add an injection, tap a point to change it, drag a point to move it.':'Tap the face where you want to inject filler. The place is named for you.'; }
 function fInfo(t){ const bar=$('fSuggest'); bar.className='suggest info'; bar.textContent=t; clearTimeout(fHideT); fHideT=setTimeout(()=>{ if(S.tool!=='margin') fIdle(); },6000); }
 function fVB(){ if(!S.fZoom) return faceBox(); const q=S.fill[S.fSel]||S.fill[S.fill.length-1]; if(!q) return faceBox();
@@ -1742,20 +1776,24 @@ function fBar(){ const q=S.fill[S.fSel], bar=$('fBar');
   $('fRegion').value=q.region+'|'+q.side;
 }
 function paintRange(el){ el.style.setProperty('--fillpct',((parseFloat(el.value)-0.1)/1.9*100).toFixed(1)+'%'); }
-function setMl(v){ const q=S.fill[S.fSel]; if(!q) return; q.ml=String(Math.max(0.1,Math.min(2,r1(parseFloat(v)||0.1)))); S.fLast.ml=q.ml; drawFill(); }
-$('fRange').addEventListener('input',()=>{ const q=S.fill[S.fSel]; if(!q) return; q.ml=String(r1(parseFloat($('fRange').value))); S.fLast.ml=q.ml; $('fVal').textContent=fmt(q.ml); paintRange($('fRange')); clearTimeout(S.fT); S.fT=setTimeout(drawFill,90); });
+function fTwin(q){ const t=S.mirror&&twinOf(S.fill,q); if(t){ t.ml=q.ml; t.visc=q.visc; } }
+function setMl(v){ const q=S.fill[S.fSel]; if(!q) return; q.ml=String(Math.max(0.1,Math.min(2,r1(parseFloat(v)||0.1)))); S.fLast.ml=q.ml; fTwin(q); drawFill(); }
+$('fRange').addEventListener('input',()=>{ const q=S.fill[S.fSel]; if(!q) return; q.ml=String(r1(parseFloat($('fRange').value))); S.fLast.ml=q.ml; fTwin(q); $('fVal').textContent=fmt(q.ml); paintRange($('fRange')); clearTimeout(S.fT); S.fT=setTimeout(drawFill,90); });
 $('fRange').addEventListener('change',()=>{ buzz(5); drawFill(); });
 $('fMinus').onclick=()=>{ const q=S.fill[S.fSel]; if(q) setMl(parseFloat(q.ml)-0.1); };
 $('fPlus').onclick=()=>{ const q=S.fill[S.fSel]; if(q) setMl(parseFloat(q.ml)+0.1); };
-$('fRegion').onchange=()=>{ const q=S.fill[S.fSel]; if(!q) return; const [n,sd]=$('fRegion').value.split('|'); q.region=n; q.side=sd; q.auto=false; drawFill(); };
-$('fDel').onclick=()=>{ if(S.fSel<0) return; fSnap(); S.fill.splice(S.fSel,1); S.fSel=-1; drawFill(); };
+$('fRegion').onchange=()=>{ const q=S.fill[S.fSel]; if(!q) return; const [n,sd]=$('fRegion').value.split('|'); q.region=n; q.side=sd; q.auto=false;
+  const t=S.mirror&&twinOf(S.fill,q); if(t&&sd!=='mid'&&n!=='Other'){ t.region=n; t.side=sd==='R'?'L':'R'; t.auto=false; } drawFill(); };
+$('fDel').onclick=()=>{ if(S.fSel<0) return; fSnap(); const q=S.fill[S.fSel], t=S.mirror&&twinOf(S.fill,q); S.fill=S.fill.filter(o=>o!==q&&o!==t); S.fSel=-1; drawFill(); };
 $('fillSvg').addEventListener('click',ev=>{
   if(S.tool==='margin'||ev.target.closest('.fp')) return;
   const p=svgPoint($('fillSvg'),ev);
   if(S.fill.length>=80){ fInfo('That is the most filler points one plan can hold.'); return; }
   fSnap(); const region=fRegionAt(p);
-  S.fill.push({x:Math.round(p.x),y:Math.round(p.y),ml:S.fLast.ml,visc:S.fLast.visc,region,side:region==='Other'?'mid':sideAt(p),auto:true});
+  const nq={x:Math.round(p.x),y:Math.round(p.y),ml:S.fLast.ml,visc:S.fLast.visc,region,side:region==='Other'?'mid':sideAt(p),auto:true}; S.fill.push(nq);
   S.fSel=S.fill.length-1; fPop=S.fSel; buzz(8);
+  if(S.mirror&&nq.side!=='mid'&&S.fill.length<80){ const [mx,my]=mirrorXY(nq);
+    if(!S.fill.some(o=>o!==nq&&nearHouse(o,mx,my))){ nq.pair=pairSeq++; S.fill.push({x:mx,y:my,ml:nq.ml,visc:nq.visc,region,side:nq.side==='R'?'L':'R',auto:true,pair:nq.pair}); } }
   if(region==='Other') fInfo('Placed. Choose where it is under the face if you want it named.'); else fIdle();
   drawFill();
 });
@@ -2075,6 +2113,28 @@ document.querySelectorAll('section[data-mod]').forEach(sec=>{
   const tog=sec.querySelector('.ghostTog'); if(tog){ const b=document.createElement('button'); b.type='button'; b.className='btn small oangle'; b.textContent='Other angle'; b.hidden=!HAS_SIDE; b.onclick=()=>showViewer('assets/emma_side.jpg'); tog.closest('label').after(b); }
 });
 
+/* 16 Dec 2026: Details shows the three boxes that make a plan worth reviewing (what you see, where you won't inject,
+   your name) plus the consent tick; everything else is one tap away under "More". Botox product and dilution fold away. */
+(function(){
+  const panel=$('s5').querySelector('.panel'), bar=panel.querySelector('.bar.dock'), F=id=>$(id).closest('.field');
+  const more=document.createElement('details'); more.className='more';
+  more.innerHTML='<summary>More (optional): a question for the reviewer, about your patient, complications and review</summary><div class="stack"></div>';
+  const box=more.querySelector('.stack');
+  [...panel.querySelectorAll(':scope > h2')].forEach(h=>h.remove());
+  const about=panel.querySelector(':scope > p.help:not(#optNote)'); if(about) about.remove();
+  const h=document.createElement('h2'); h.textContent='Your plan in your words';
+  const opt=$('optNote'); opt.textContent='Three things make a plan worth reviewing: what you see, where you will not inject and why, and your name. The rest is optional.';
+  $('emailRow').after(h,opt);
+  const clin=F('clinician'), refF=F('ref'), row=clin.parentElement;
+  opt.after(F('see'),F('avoid'),clin,$('txRow'));
+  [F('question'),F('age'),F('sex').parentElement,F('wants'),F('history'),F('comps'),F('review'),refF].forEach(el=>box.appendChild(el));
+  row.remove(); bar.before(more);
+  // Botox: product and dilution, folded, with what is set in the summary
+  const prod=$('product').closest('.row'), d=document.createElement('details'); d.className='botoxset';
+  d.innerHTML='<summary></summary>'; prod.before(d); d.append(prod,$('dilNote'),$('spreadRefs'));
+  const sum=()=>{ d.querySelector('summary').textContent=`Product and dilution: ${$('product').value.split(' (')[0]}, ${$('dilution').value} ml per 100 units`; };
+  $('product').addEventListener('change',sum); $('dilution').addEventListener('input',sum); sum();
+})();
 /* ---------- details → share ---------- */
 /* one-tap answers: a phrase chip adds or removes its phrase in the box above it (or sets it, for single answers);
    the clinician can still type. Phrases describe what is seen or asked; the reasoning boxes stay their own words. */
