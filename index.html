@@ -424,6 +424,9 @@ section[data-mod] .key .k.on{box-shadow:0 0 0 2px var(--mod) inset,var(--sh-1)}
 /* filler: diamonds coloured by product thickness; skin boosters: hexagons */
 .fp path.shape{stroke:#fff;stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;cursor:grab}
 .fp path.hit,.fp circle.hit{fill:transparent;stroke:none}
+.fp path.depot{fill-opacity:.38;stroke-width:2;stroke-opacity:.95;vector-effect:non-scaling-stroke;pointer-events:none}
+.fp.sel path.depot{stroke:#FF2B2B;stroke-width:3;stroke-opacity:1}
+.ghost path.depot{fill-opacity:.3;stroke-width:1.5}
 .fp.sel path.shape{stroke:#FF2B2B;stroke-width:4}
 .fp text{font:900 12px var(--display);pointer-events:none}
 .fp.pop path.shape{animation:pop .25s ease-out;transform-box:fill-box;transform-origin:center}
@@ -478,7 +481,7 @@ section[data-mod] .dosebar>*{min-width:0}
 @media (max-width:900px){.grid.skin>.panel.picker{order:-1}}
 
 /* ---------- Treatment Plan Challenge: the Christmas look (15 Dec 2026, from the live challenge page) ---------- */
-body{background:radial-gradient(1200px 700px at 85% -10%,rgba(200,16,46,.16),transparent 60%),linear-gradient(180deg,#0F2D20 0%,#0A2219 100%) fixed;background-color:#0A2219}
+body,body[data-mod="filler"],body[data-mod="skin"]{background:radial-gradient(1200px 700px at 85% -10%,rgba(200,16,46,.16),transparent 60%),linear-gradient(180deg,#0F2D20 0%,#0A2219 100%) fixed;background-color:#0A2219}
 body::before{opacity:.55;mix-blend-mode:normal;background-image:radial-gradient(rgba(255,255,255,.6) 1.3px,transparent 1.8px),radial-gradient(rgba(255,255,255,.35) 1px,transparent 1.5px);background-size:230px 230px,160px 160px;background-position:0 0,70px 95px}
 .appbar{background:linear-gradient(135deg,#D4253E 0%,#B4142D 60%,#930F24 100%);box-shadow:0 18px 40px -22px rgba(120,8,25,.8),inset 0 1px 0 rgba(255,255,255,.2)}
 h1{color:#FFF8EE}
@@ -1682,6 +1685,10 @@ function fRegionAt(p){ const [x,y]=toHouse(p.x,p.y); let best=null;
   FREG.forEach(([n,pts])=>pts.forEach(([ax,ay])=>{ const d=Math.hypot(x-ax,y-ay); if(!best||d<best.d) best={n,d}; }));
   return best&&best.d<=PX*3.2?best.n:'Other'; }
 const fName=q=>q.region+(q.side==='mid'?'':` (${sideName(q.side)})`);
+/* a filler point is drawn at its true size: the volume as a sphere (1 ml = 1 cm3), so 0.1 ml is about 0.6 cm across,
+   0.5 ml about 1 cm, 1 ml about 1.2 cm and 2 ml about 1.6 cm, mapped through the face fit like the Botox spread circles */
+const depotCm=ml=>Math.cbrt(6*(+ml||0)/Math.PI)/2;
+const depotD=q=>{ const r=depotCm(q.ml); return spreadD(q,{a:r,b:r}); };
 const diamondD=(x,y,r)=>`M${x} ${y-r*1.28}L${x+r*1.28} ${y}L${x} ${y+r*1.28}L${x-r*1.28} ${y}Z`;
 const hexD=(x,y,r)=>{ let d=''; for(let k=0;k<6;k++){ const a=Math.PI/6+k*Math.PI/3; d+=(k?'L':'M')+(x+r*1.15*Math.cos(a)).toFixed(1)+' '+(y+r*1.15*Math.sin(a)).toFixed(1); } return d+'Z'; };
 S.fLast={ml:'0.5',visc:'medium'}; let fHideT=null, fPop=-1;
@@ -1705,13 +1712,14 @@ function drawFill(){
   S.fill.forEach((q,i)=>{
     const g=mk('g',{class:'fp'+(i===S.fSel?' sel':'')+(i===fPop?' pop':'')},svg);
     const hit=mk('circle',{class:'hit',cx:q.x,cy:q.y,r:r*(small?1.9:1.4)},g);
-    const sh=mk('path',{class:'shape',d:diamondD(q.x,q.y,r)},g); sh.style.fill=VISC[q.visc].col;
-    const lab=fmt(q.ml), t=mk('text',{x:q.x,y:q.y+r*0.34*dotFont(lab),'text-anchor':'middle'},g); t.textContent=lab; t.style.fill=ink(VISC[q.visc].col); t.style.fontSize=(r*dotFont(lab)*0.95)+'px';
+    const dep=mk('path',{class:'depot',d:depotD(q)},g); dep.style.fill=VISC[q.visc].col; dep.style.stroke=VISC[q.visc].col;
+    const rb=r*0.62, sh=mk('path',{class:'shape',d:diamondD(q.x,q.y,rb)},g); sh.style.fill=VISC[q.visc].col;
+    const lab=fmt(q.ml), t=mk('text',{x:q.x,y:q.y+rb*0.34*dotFont(lab),'text-anchor':'middle'},g); t.textContent=lab; t.style.fill=ink(VISC[q.visc].col); t.style.fontSize=(rb*dotFont(lab)*0.95)+'px';
     g.addEventListener('pointerdown',ev=>{ if(S.tool==='margin') return; ev.stopPropagation(); ev.preventDefault(); g.setPointerCapture(ev.pointerId);
       const sx=ev.clientX, sy=ev.clientY; let moved=false, snap=false;
       const move=e=>{ if(!moved&&Math.hypot(e.clientX-sx,e.clientY-sy)<6) return; if(!snap){ fSnap(); snap=true; } moved=true; const p=svgPoint(svg,e);
         q.x=Math.round(Math.max(0,Math.min(S.w,p.x))); q.y=Math.round(Math.max(0,Math.min(S.h,p.y)));
-        sh.setAttribute('d',diamondD(q.x,q.y,r)); hit.setAttribute('cx',q.x); hit.setAttribute('cy',q.y); t.setAttribute('x',q.x); t.setAttribute('y',q.y+r*0.34*dotFont(lab)); };
+        sh.setAttribute('d',diamondD(q.x,q.y,rb)); dep.setAttribute('d',depotD(q)); hit.setAttribute('cx',q.x); hit.setAttribute('cy',q.y); t.setAttribute('x',q.x); t.setAttribute('y',q.y+rb*0.34*dotFont(lab)); };
       const up=()=>{ g.removeEventListener('pointermove',move); g.removeEventListener('pointerup',up); g.removeEventListener('pointercancel',up);
         if(moved&&q.auto){ q.region=fRegionAt(q); q.side=q.region==='Other'?'mid':sideAt(q); }
         if(moved&&!q.auto) q.side=q.region==='Other'?'mid':sideAt(q);
@@ -1988,8 +1996,9 @@ function drawGhost(svg,here,vb,r){
   if(here!=='skin'&&S.skin.tx.length){ drawSkinRegions(svg,g,vb,false); drawBoosters(svg,g,r*0.8,false); }
   if(here!=='toxin') S.points.forEach(p=>{ const c=mk('circle',{cx:p.x,cy:p.y,r:r*0.8},g); c.style.fill=COL[p.area]; c.style.stroke='#fff'; c.style.strokeWidth=2; c.setAttribute('vector-effect','non-scaling-stroke');
     const lab=dotLabel(p), t=mk('text',{x:p.x,y:p.y+r*0.8*0.36*dotFont(lab),'text-anchor':'middle'},g); t.textContent=lab; t.style.fill=ink(COL[p.area]); t.style.font=`900 ${r*0.8*dotFont(lab)}px Montserrat`; });
-  if(here!=='filler') S.fill.forEach(q=>{ const e=mk('path',{d:diamondD(q.x,q.y,r*0.8)},g); e.style.fill=VISC[q.visc].col; e.style.stroke='#fff'; e.style.strokeWidth=2; e.setAttribute('vector-effect','non-scaling-stroke');
-    const lab=fmt(q.ml), t=mk('text',{x:q.x,y:q.y+r*0.8*0.34*dotFont(lab),'text-anchor':'middle'},g); t.textContent=lab; t.style.fill=ink(VISC[q.visc].col); t.style.font=`900 ${r*0.8*dotFont(lab)*0.95}px Montserrat`; });
+  if(here!=='filler') S.fill.forEach(q=>{ const dp=mk('path',{class:'depot',d:depotD(q)},g); dp.style.fill=VISC[q.visc].col; dp.style.stroke=VISC[q.visc].col; dp.setAttribute('vector-effect','non-scaling-stroke');
+    const e=mk('path',{d:diamondD(q.x,q.y,r*0.5)},g); e.style.fill=VISC[q.visc].col; e.style.stroke='#fff'; e.style.strokeWidth=2; e.setAttribute('vector-effect','non-scaling-stroke');
+    const lab=fmt(q.ml), t=mk('text',{x:q.x,y:q.y+r*0.5*0.34*dotFont(lab),'text-anchor':'middle'},g); t.textContent=lab; t.style.fill=ink(VISC[q.visc].col); t.style.font=`900 ${r*0.5*dotFont(lab)*0.95}px Montserrat`; });
 }
 document.querySelectorAll('.ghostTog').forEach(c=>c.onchange=()=>{ S.ghost=c.checked; document.querySelectorAll('.ghostTog').forEach(o=>o.checked=S.ghost); ({2:drawPlan,3:drawFill,4:drawSkin}[curStep]||(()=>{}))(); });
 
@@ -2240,7 +2249,9 @@ async function makeImage(){
   // the marks, big enough to read on a phone without zooming: skin boosters, then filler, then Botox on top
   const R=Math.max(24,pw/33);
   S.skin.pts.forEach(q=>cvMark(g,'hex',tx(q.x),ty(q.y),R*0.9,kCol(q.tx),0,fmt(q.ml)));
-  S.fill.forEach(q=>cvMark(g,'diamond',tx(q.x),ty(q.y),R,VISC[q.visc].col,0,fmt(q.ml)));
+  S.fill.forEach(q=>{ const col=VISC[q.visc].col; g.beginPath(); spreadPts(q,{a:depotCm(q.ml),b:depotCm(q.ml)},48).forEach((p,k)=>k?g.lineTo(tx(p.x),ty(p.y)):g.moveTo(tx(p.x),ty(p.y))); g.closePath();
+    g.globalAlpha=.38; g.fillStyle=col; g.fill(); g.globalAlpha=1; g.lineWidth=3*lw; g.strokeStyle='rgba(255,255,255,.9)'; g.stroke(); g.lineWidth=2*lw; g.strokeStyle=col; g.stroke(); });
+  S.fill.forEach(q=>cvMark(g,'diamond',tx(q.x),ty(q.y),R*0.62,VISC[q.visc].col,0,fmt(q.ml)));
   S.points.forEach(p=>cvMark(g,'dot',tx(p.x),ty(p.y),R,COL[p.area],0,dotLabel(p)));
   g.restore();
   g.lineWidth=2; g.strokeStyle='#DFE1EC'; g.beginPath(); g.roundRect(px,top,pw,ph,rr); g.stroke();
