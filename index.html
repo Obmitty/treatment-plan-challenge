@@ -568,6 +568,12 @@ details.more>.stack{gap:14px}
 details.botoxset{border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 details.botoxset>summary{cursor:pointer;font-weight:700;color:var(--muted)}
 details.botoxset[open]>summary{margin-bottom:8px}
+
+.kchips.kcommon{padding:0}
+details.kall{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+details.kall>summary{cursor:pointer;font:800 15px var(--display);color:var(--ink)}
+details.kall[open]>summary{margin-bottom:10px}
+@media (max-width:900px){.kchips.kcommon{display:grid;grid-template-columns:1fr 1fr}.kchips.kcommon button small{display:none}}
 </style>
 </head>
 <body>
@@ -844,9 +850,9 @@ details.botoxset[open]>summary{margin-bottom:8px}
       </div>
       <div class="panel stack picker">
         <h2>Choose treatments</h2>
-        <p class="help">Tap every treatment in the plan. The one you tapped last is the one you mark on the face.</p>
+        <p class="help">Tap a treatment, then tap the areas it covers on the face. Tap more than one if the plan has more.</p>
         <div class="stack" id="kPicker" style="gap:8px"></div>
-        <div class="field"><label for="kOther">Something not on the list</label><div style="display:flex;gap:8px"><input id="kOther" type="text" maxlength="60" placeholder="Name the treatment"><button type="button" class="btn" id="kOtherAdd">Add</button></div></div>
+        <div class="field" id="kOtherRow"><label for="kOther">Something not on the list</label><div style="display:flex;gap:8px"><input id="kOther" type="text" maxlength="60" placeholder="Name the treatment"><button type="button" class="btn" id="kOtherAdd">Add</button></div></div>
         <div class="bar dock"><button type="button" class="btn" data-go="3">Back</button><button type="button" class="btn primary" data-go="5">Next: details</button></div>
         <button type="button" class="btn exportbtn" data-export>Export the whole plan now</button>
         <p class="err experr" role="alert"></p>
@@ -1926,12 +1932,19 @@ function kIdle(){ const bar=$('kSuggest'); clearTimeout(kHideT); bar.className='
   const t=kTx(S.skin.cur); bar.textContent=!S.skin.tx.length?'Choose a treatment from the list, then tap the areas of the face it covers.':!t?'Tap a treatment in the list to mark it on the face.':t.inj?`Now marking ${t.name}. Tap the face to place injection points, or choose areas under the face.`:`Now marking ${t.name}. Tap an area of the face to add or remove it.`; }
 function kInfo(t){ const bar=$('kSuggest'); bar.className='suggest info'; bar.textContent=t; clearTimeout(kHideT); kHideT=setTimeout(kIdle,6000); }
 /* the picker: one folding group per category, a chip per treatment */
-SKIN_CAT.forEach((c,ci)=>{ const d=document.createElement('details'); d.className='kcat'; d.dataset.cat=c.id; if(ci<2) d.open=true;
+/* 16 Dec 2026: the six used most come first, as one row of chips; the full catalogue folds under "More treatments" */
+const K_COMMON=['ha_booster','polynucleotides','rf_microneedling','peel_superficial','tretinoin','spf'];
+const kChip=it=>{ const b=document.createElement('button'); b.type='button'; b.dataset.k=it.id; b.textContent=it.name; if(it.eg){ const sm=document.createElement('small'); sm.textContent=it.eg; b.append(sm); } b.onclick=()=>kToggle(it.id); return b; };
+(()=>{ const box=document.createElement('div'); box.className='kchips kcommon'; K_COMMON.map(skinItem).filter(Boolean).forEach(it=>box.append(kChip(it))); $('kPicker').append(box);
+  const all=document.createElement('details'); all.className='kall'; all.id='kAll';
+  all.innerHTML=`<summary>More treatments <span class="help">(${SKIN_ITEMS.length} in all, by type)</span></summary><div class="stack" id="kAllBox" style="gap:8px"></div>`; $('kPicker').append(all); })();
+SKIN_CAT.forEach((c,ci)=>{ const d=document.createElement('details'); d.className='kcat'; d.dataset.cat=c.id;
   const sm=document.createElement('summary'); sm.append(document.createTextNode(c.name)); const cn=document.createElement('span'); cn.className='cn'; sm.append(cn); d.append(sm);
   const box=document.createElement('div'); box.className='kchips';
   c.items.forEach(it=>{ const b=document.createElement('button'); b.type='button'; b.dataset.k=it.id; b.textContent=it.name; if(it.eg){ const sm=document.createElement('small'); sm.textContent=it.eg; b.append(sm); }
     b.onclick=()=>kToggle(it.id); box.append(b); });
-  d.append(box); $('kPicker').append(d); });
+  d.append(box); $('kAllBox').append(d); });
+$('kAllBox').append($('kOtherRow'));
 function kToggle(id){ kSnap(); const t=kTx(id);
   if(t&&S.skin.cur===id){ S.skin.tx=S.skin.tx.filter(x=>x.id!==id); S.skin.pts=S.skin.pts.filter(q=>q.tx!==id); S.skin.cur=S.skin.tx.length?S.skin.tx[S.skin.tx.length-1].id:null; S.kSel=-1; kInfo(`Removed ${t.name}.`); }
   else if(t){ S.skin.cur=id; S.kSel=-1; kIdle(); }
@@ -1983,7 +1996,8 @@ function drawSkin(){
   const gm=mk('g',{},svg); (S.margins||[]).forEach(m=>drawMargin(gm,m));
   drawBoosters(svg,mk('g',{},svg),r,true);
   document.querySelectorAll('#kPicker [data-k]').forEach(b=>b.setAttribute('aria-pressed',!!kTx(b.dataset.k)));
-  document.querySelectorAll('#kPicker .kcat').forEach(d=>{ const n=S.skin.tx.filter(x=>x.cat===d.dataset.cat).length; d.querySelector('.cn').textContent=n?`${n} chosen`:''; if(n) d.open=true; });
+  document.querySelectorAll('#kPicker .kcat').forEach(d=>{ const n=S.skin.tx.filter(x=>x.cat===d.dataset.cat&&!K_COMMON.includes(x.id)).length; d.querySelector('.cn').textContent=n?`${n} chosen`:''; if(n) d.open=true; });
+  if(S.skin.tx.some(x=>!K_COMMON.includes(x.id))) $('kAll').open=true;
   $('kUndo').disabled=!S.hist.skin.length;
   kKey(); kBar(); if($('kSuggest').classList.contains('idle')) kIdle(); sums(); saveDraft();
 }
